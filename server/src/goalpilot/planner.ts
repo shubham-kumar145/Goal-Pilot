@@ -59,6 +59,30 @@ export function dropRedundantNavigation(steps: PlannedStep[]) {
   return steps.filter((s, i) => !(['navigate', 'highlight'].includes(s.action) && steps.slice(0, i).some((p) => OPENS_ITS_OWN_PAGE.has(p.action))));
 }
 
+const SEARCH_PAGE: Record<string, string> = { searchPayments: 'payments', searchOrders: 'orders', searchProducts: 'products', searchCustomers: 'customers' };
+
+/**
+ * The screen should show what GoalPilot is working on. If an AI plan searches records but never opens a page
+ * (Groq often skips it), add "open the page with the same filters" + "highlight the found rows" right after
+ * the first search. Later step links ("$3.ids") are renumbered to match.
+ */
+export function addMissingNavigation(steps: PlannedStep[]): PlannedStep[] {
+  if (steps.some((s) => s.action === 'navigate' || OPENS_ITS_OWN_PAGE.has(s.action))) return steps;
+  const i = steps.findIndex((s) => SEARCH_PAGE[s.action]);
+  if (i < 0) return steps;
+  const filters = Object.fromEntries(Object.entries(steps[i].input ?? {}).filter(([, v]) => v !== undefined && v !== null && !isRef(v) && (typeof v !== 'object' || Array.isArray(v))));
+  const n = i + 1; // the search is step n (1-based)
+  const added: PlannedStep[] = [
+    { action: 'navigate', input: { page: SEARCH_PAGE[steps[i].action], ...(Object.keys(filters).length ? { filters } : {}) } },
+    { action: 'highlight', input: { ids: `$${n}.ids` } },
+  ];
+  const shift = (s: PlannedStep): PlannedStep => ({
+    ...s,
+    input: JSON.parse(JSON.stringify(s.input ?? {}).replace(/\$(\d+)(?=[."])/g, (m, k) => (Number(k) > n ? `$${Number(k) + 2}` : m))),
+  });
+  return [...steps.slice(0, n), ...added, ...steps.slice(n).map(shift)];
+}
+
 export async function buildPlan(goal: string, intent: Intent, ctx: GoalContext, aiMode: string, maxSteps = 15) {
   const notes: string[] = [];
   // Some goals cannot be planned without one missing fact (which products? which order?). Ask it now,
@@ -81,7 +105,7 @@ export async function buildPlan(goal: string, intent: Intent, ctx: GoalContext, 
         const r = await aiPlan(goal, intent, ctx, aiMode);
         const note = backupNote(r);
         if (note && !notes.includes(note)) notes.push(note);
-        const v = validatePlan(dropRedundantNavigation(r.value), maxSteps);
+        const v = validatePlan(addMissingNavigation(dropRedundantNavigation(r.value)), maxSteps);
         if (v.steps.length && !v.errors.length) {
           const result = { steps: v.steps, notes, provider: r.provider };
           await cacheSet(key, JSON.stringify(result), 600);

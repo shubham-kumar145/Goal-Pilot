@@ -138,3 +138,34 @@ describe('Groq backup AI', () => {
     }
   });
 });
+
+describe('addMissingNavigation', () => {
+  it('adds "open the page + highlight" after a search when the AI plan skipped it, and renumbers links', async () => {
+    const { addMissingNavigation } = await import('../src/goalpilot/planner');
+    // The plan Groq made live for "Retry all failed payments from yesterday above 2000"
+    const groq = [
+      { action: 'searchPayments', input: { status: 'failed', from: '2026-12-07', to: '2026-12-07', minAmount: 2000 } },
+      { action: 'retryPayment', input: { paymentIds: '$1.ids' } },
+      { action: 'summarize', input: {} },
+    ];
+    const out = addMissingNavigation(groq);
+    expect(out.map((s) => s.action)).toEqual(['searchPayments', 'navigate', 'highlight', 'retryPayment', 'summarize']);
+    expect(out[1].input).toEqual({ page: 'payments', filters: { status: 'failed', from: '2026-12-07', to: '2026-12-07', minAmount: 2000 } });
+    expect(out[2].input).toEqual({ ids: '$1.ids' });
+    expect(out[3].input).toEqual({ paymentIds: '$1.ids' });
+
+    const linked = [
+      { action: 'searchCustomers', input: { name: 'Rahul' } },
+      { action: 'searchOrders', input: { customerId: '$1.ids.0' } },
+      { action: 'sendEmail', input: { customerIds: '$2.customerIds' } },
+    ];
+    const l = addMissingNavigation(linked);
+    expect(l.map((s) => s.action)).toEqual(['searchCustomers', 'navigate', 'highlight', 'searchOrders', 'sendEmail']);
+    expect(l[3].input).toEqual({ customerId: '$1.ids.0' });
+    expect(l[4].input).toEqual({ customerIds: '$4.customerIds' }); // was $2, now step 4
+
+    const hasNav = [{ action: 'searchPayments', input: {} }, { action: 'navigate', input: { page: 'payments' } }];
+    expect(addMissingNavigation(hasNav)).toHaveLength(2);
+    expect(addMissingNavigation([{ action: 'compareProducts', input: { names: ['a', 'b'] } }])).toHaveLength(1);
+  });
+});
