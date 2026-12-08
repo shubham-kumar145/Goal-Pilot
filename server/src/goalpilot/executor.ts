@@ -14,7 +14,7 @@ import { resolveRefs, mergeOutputs } from './refs';
 import { checkStep } from './policy';
 import { StepError, type Ctx, type GoalContext, type PlannedStep } from './types';
 import { offlineRepair } from './ai/offline';
-import { geminiRepair, geminiSummarize } from './ai/gemini';
+import { aiRepair, aiSummarize } from './ai/llm';
 import { ymd } from '../lib/format';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -57,10 +57,10 @@ function collectRefs(steps: { action: string; output?: any }[]) {
   return refs;
 }
 
-async function repair(goal: string, step: PlannedStep, error: string, ctx: GoalContext) {
-  if (env.aiMode === 'gemini') {
+async function repair(goal: string, step: PlannedStep, error: string, ctx: GoalContext, aiMode?: string) {
+  if (env.aiEnabled) {
     try {
-      const r = await geminiRepair(goal, step, error, ctx);
+      const r = (await aiRepair(goal, step, error, ctx, aiMode)).value;
       if (r) return r;
     } catch {
       /* fall through to the built-in repair rules */
@@ -199,7 +199,7 @@ export async function executeRun(runId: string, actor: Actor, watcherId?: string
           await sleep(wait);
           continue;
         }
-        const fix = await repair(run.goalText!, { action, input: rawInput }, lastErr, aiCtx);
+        const fix = await repair(run.goalText!, { action, input: rawInput }, lastErr, aiCtx, run.aiMode ?? undefined);
         if (fix?.step && registry[fix.step.action]) {
           if (fix.step.action === 'askUser') {
             const q = fix.step.input as any;
@@ -294,8 +294,8 @@ export async function executeRun(runId: string, actor: Actor, watcherId?: string
   const skippedLines = steps.filter((s) => s.status === 'skipped').map((s) => `${s.title}: skipped (nothing found)`);
   let summary = [...lines, ...skippedLines].join('. ') || 'Done.';
   if (run.recoveryLog.length) summary += `. Recovered from ${run.recoveryLog.filter((r) => r.kind !== 'stop').length} problem(s) on the way`;
-  if (env.aiMode === 'gemini') {
-    try { summary = (await geminiSummarize(run.goalText!, [...lines, ...skippedLines, ...run.recoveryLog.map((r) => `${r.kind}: ${r.message}`)])) || summary; } catch { /* keep template summary */ }
+  if (env.aiEnabled && run.aiMode !== 'offline-fallback') {
+    try { summary = (await aiSummarize(run.goalText!, [...lines, ...skippedLines, ...run.recoveryLog.map((r) => `${r.kind}: ${r.message}`)], run.aiMode ?? undefined)).value || summary; } catch { /* keep template summary */ }
   }
   const sumStep = steps.find((s) => s.action === 'summarize');
   if (sumStep) {

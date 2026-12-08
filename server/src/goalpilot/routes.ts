@@ -60,7 +60,7 @@ goalpilotRouter.post('/approvals/:id', ah(async (req, res) => {
   res.json(await gp.decideApproval(actorOf(req), req.params.id, b.decision, b.note));
 }));
 
-goalpilotRouter.get('/suggestions', ah(async (req, res) => res.json({ items: await suggestions(req.user!.role), aiMode: env.aiMode })));
+goalpilotRouter.get('/suggestions', ah(async (req, res) => res.json({ items: await suggestions(req.user!.role), aiMode: env.aiMode, aiBackup: env.GEMINI_API_KEY && env.GROQ_API_KEY ? 'groq' : null })));
 goalpilotRouter.get('/registry', (_req, res) => res.json({ items: registryInfo() }));
 
 // Saved goals (one-click shortcuts + daily schedule)

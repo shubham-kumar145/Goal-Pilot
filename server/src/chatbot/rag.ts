@@ -7,6 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
+import { assertGeminiOpen, geminiError } from '../lib/geminiGate';
 import { env } from '../config/env';
 import { Product } from '../models/Product';
 import { Order } from '../models/Shop';
@@ -123,6 +124,7 @@ async function findByName(name: string) {
 async function* writeWithGemini(question: string, data: unknown, fallback: string): AsyncGenerator<ChatEvent> {
   if (!env.GEMINI_API_KEY) { yield { type: 'text', delta: fallback }; return; }
   try {
+    assertGeminiOpen();
     const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
     const stream = await ai.models.generateContentStream({
       model: env.GEMINI_MODEL,
@@ -135,7 +137,8 @@ async function* writeWithGemini(question: string, data: unknown, fallback: strin
       },
     });
     for await (const chunk of stream) if (chunk.text) yield { type: 'text', delta: chunk.text };
-  } catch {
+  } catch (e) {
+    geminiError(e); // a quota error pauses Gemini for GoalPilot too
     yield { type: 'text', delta: fallback };
   }
 }

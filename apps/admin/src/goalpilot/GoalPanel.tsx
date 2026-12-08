@@ -37,6 +37,15 @@ function Waypoint({ status, policy, running }: { status: string; policy?: string
 const isRef = (v: unknown) => typeof v === 'string' && v.startsWith('$');
 const show = (v: unknown) => (Array.isArray(v) ? `${v.length} items` : isRef(v) ? `from step ${String(v).match(/\$(\d+)/)?.[1] ?? 'last goal'}` : typeof v === 'object' && v ? JSON.stringify(v) : String(v));
 
+/** Which planner made this plan, in words. */
+const plannerLabel = (m: string) => {
+  const who = m.startsWith('groq') ? 'Groq (backup AI)' : 'Gemini';
+  if (m.includes('fallback')) return 'built-in (AI unavailable)';
+  if (m.includes('cached')) return `${who}, cached plan`;
+  if (m === 'gemini' || m === 'groq') return who;
+  return 'built-in planner';
+};
+
 export function GoalPanel() {
   const { runId, panelOpen, results, logs, current, progress, finished } = useAppSelector((s) => s.gp);
   const dispatch = useAppDispatch();
@@ -125,7 +134,7 @@ export function GoalPanel() {
         <div className="flex items-start gap-3 border-b border-paper-line p-4 dark:border-night-line">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink text-tag dark:bg-cobalt-500 dark:text-white"><Sparkles className="h-[18px] w-[18px]" /></span>
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-ink-muted">GoalPilot {run?.aiMode ? `· ${run.aiMode === 'gemini' ? 'Gemini' : run.aiMode.includes('fallback') ? 'built-in (Gemini unavailable)' : run.aiMode.includes('cached') ? 'Gemini (cached)' : 'built-in planner'}` : ''}</p>
+            <p className="text-xs text-ink-muted">GoalPilot {run?.aiMode ? `· ${plannerLabel(run.aiMode)}` : ''}</p>
             <p className="font-display text-[17px] font-semibold leading-snug">{run?.goalText ?? '…'}</p>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">{status && <StatusBadge status={status} />}{run?.intent?.intent && <Badge>{run.intent.intent.replace(/_/g, ' ')}</Badge>}</div>
           </div>

@@ -15,6 +15,9 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash'),
   GEMINI_EMBED_MODEL: z.string().default('gemini-embedding-001'),
+  // Backup AI: used when Gemini is out of quota, slow or down. Optional.
+  GROQ_API_KEY: z.string().optional().default(''),
+  GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),
   USE_ATLAS_VECTOR_SEARCH: z.string().default('false'),
   CLIENT_ORIGINS: z.string().default('http://localhost:5173,http://localhost:5174'),
   // Cloudinary for product / refund images. Either CLOUDINARY_URL (cloudinary://key:secret@cloud) or the three parts.
@@ -34,7 +37,8 @@ export const env = {
   isTest: parsed.NODE_ENV === 'test',
   origins: parsed.CLIENT_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
   useVectorSearch: parsed.USE_ATLAS_VECTOR_SEARCH === 'true',
-  aiMode: parsed.GEMINI_API_KEY ? ('gemini' as const) : ('offline' as const),
+  aiMode: parsed.GEMINI_API_KEY ? ('gemini' as const) : parsed.GROQ_API_KEY ? ('groq' as const) : ('offline' as const),
+  aiEnabled: !!(parsed.GEMINI_API_KEY || parsed.GROQ_API_KEY),
   cloudinary: {
     cloudName: parsed.CLOUDINARY_CLOUD_NAME || cloudUrl?.[3] || '',
     apiKey: parsed.CLOUDINARY_API_KEY || cloudUrl?.[1] || '',

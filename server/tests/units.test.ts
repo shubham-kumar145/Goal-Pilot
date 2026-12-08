@@ -61,3 +61,80 @@ describe('dropRedundantNavigation', () => {
     expect(dropRedundantNavigation(normal)).toHaveLength(2);
   });
 });
+
+describe('Gemini quota gate', () => {
+  it('pauses Gemini after the free daily limit and explains it in one sentence', async () => {
+    const { geminiError, assertGeminiOpen, geminiPausedReason, resetGeminiGate } = await import('../src/lib/geminiGate');
+    resetGeminiGate();
+    const daily = new Error('{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.6-flash, description: Generate content requests per day limit exceeded on Free Tier.\nPlease retry in 20h38m9.731691634s.","status":"RESOURCE_EXHAUSTED"}}');
+    const e = geminiError(daily);
+    expect(e.message).toMatch(/free daily limit is used up/);
+    expect(e.message.length).toBeLessThan(120);
+    expect(() => assertGeminiOpen()).toThrow(/daily limit/);
+    expect(geminiPausedReason()).toMatch(/resets in about \d+ h/);
+    resetGeminiGate();
+    expect(() => assertGeminiOpen()).not.toThrow();
+  });
+
+  it('per-minute limits pause briefly; other errors are shortened, not paused', async () => {
+    const { geminiError, geminiPausedReason, resetGeminiGate } = await import('../src/lib/geminiGate');
+    resetGeminiGate();
+    expect(geminiError(Object.assign(new Error('Resource exhausted. Please retry in 41.2s.'), { status: 429 })).message).toMatch(/per-minute.*about 42 s/);
+    resetGeminiGate();
+    expect(geminiError(new Error('Gemini timed out')).message).toBe('Gemini took too long to answer');
+    expect(geminiError(Object.assign(new Error('x'.repeat(500)), { status: 400 })).message.length).toBeLessThanOrEqual(141);
+    expect(geminiPausedReason()).toBeNull();
+  });
+});
+
+describe('Groq backup AI', () => {
+  const DAILY_429 = '{"error":{"code":429,"message":"You exceeded your current quota. Generate content requests per day limit exceeded on Free Tier. Please retry in 20h38m9.7s.","status":"RESOURCE_EXHAUSTED"}}';
+
+  it('sends a short action catalog (fits Groq free per-minute tokens)', async () => {
+    const { actionCatalog } = await import('../src/goalpilot/ai/groq');
+    const { functionDeclarations } = await import('../src/goalpilot/ai/gemini');
+    const { actionNames } = await import('../src/goalpilot/registry');
+    const cat = actionCatalog();
+    for (const n of actionNames) expect(cat).toContain(`- ${n}(`);
+    expect(cat).toContain('orderNo?: number|string "Order number like 2455"');
+    expect(cat.length).toBeLessThan(JSON.stringify(functionDeclarations()).length * 0.6);
+  });
+
+  it('Gemini out of daily quota → Groq makes the plan; Groq rate limit → short message and pause', async () => {
+    const { env } = await import('../src/config/env');
+    const gate = await import('../src/lib/geminiGate');
+    const { aiPlan, aiIntent, backupNote } = await import('../src/goalpilot/ai/llm');
+    const old = { g: env.GEMINI_API_KEY, q: env.GROQ_API_KEY, fetch: globalThis.fetch };
+    env.GEMINI_API_KEY = 'test-gemini';
+    env.GROQ_API_KEY = 'test-groq';
+    gate.resetGeminiGate();
+    gate.groqGate.reset();
+    try {
+      gate.geminiError(new Error(DAILY_429)); // Gemini now paused for ~21 h
+      const sent: any[] = [];
+      globalThis.fetch = (async (_url: string, init: any) => {
+        sent.push(JSON.parse(init.body));
+        const content = JSON.stringify({ steps: [{ action: 'searchPayments', input: { status: 'failed' } }, { action: 'summarize', input: {} }] });
+        return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+      }) as any;
+      const ctx = { today: '2026-12-08', role: 'support' };
+      const r = await aiPlan('Retry failed payments', { intent: 'retry_payments', entities: {}, confidence: 1 } as any, ctx);
+      expect(r.provider).toBe('groq');
+      expect(r.value.map((s) => s.action)).toEqual(['searchPayments', 'summarize']);
+      expect(backupNote(r)).toMatch(/Gemini's free daily limit is used up.*Used Groq instead/);
+      expect(sent[0].response_format).toEqual({ type: 'json_object' });
+      expect(sent[0].messages[0].content).toContain('- retryPayment(');
+
+      // Groq hits its per-minute token limit → short message, Groq paused, then nothing left
+      globalThis.fetch = (async () => new Response(JSON.stringify({ error: { message: 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_x` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7900, Requested 2400. Please try again in 17.5s.' } }), { status: 429 })) as any;
+      await expect(aiIntent('Retry failed payments', ctx)).rejects.toThrow(/Groq's per-minute limit was reached; it is available again in about 18 s/);
+      expect(gate.groqGate.pausedReason()).toMatch(/Groq/);
+    } finally {
+      env.GEMINI_API_KEY = old.g;
+      env.GROQ_API_KEY = old.q;
+      globalThis.fetch = old.fetch;
+      gate.resetGeminiGate();
+      gate.groqGate.reset();
+    }
+  });
+});

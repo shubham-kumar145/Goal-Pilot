@@ -46,7 +46,7 @@ export function createApp() {
   app.get('/api/v1/uploads/status', (_req, res) => res.json({ provider: 'cloudinary', configured: cloudinaryEnabled() }));
 
   app.get('/api/v1/health', (_req, res) => {
-    res.json({ ok: true, db: mongoose.connection.readyState === 1, redis: redisReady(), ai: env.aiMode, time: new Date().toISOString() });
+    res.json({ ok: true, db: mongoose.connection.readyState === 1, redis: redisReady(), ai: env.aiMode, aiBackup: env.GEMINI_API_KEY && env.GROQ_API_KEY ? 'groq' : null, time: new Date().toISOString() });
   });
 
   app.use('/api/v1/auth', authRouter);

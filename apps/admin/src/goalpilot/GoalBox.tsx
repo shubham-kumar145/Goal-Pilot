@@ -115,7 +115,7 @@ export function GoalBox() {
               <Link2 className="h-3 w-3" /> {followUp ? 'Follow-up on last goal (say "them")' : 'Not linked to last goal'}
             </button>
           )}
-          <span className="ml-auto text-ink-muted">{sugg?.aiMode === 'gemini' ? 'Planner: Google Gemini' : 'Planner: built-in (no API key)'} · Enter to plan</span>
+          <span className="ml-auto text-ink-muted">{sugg?.aiMode === 'gemini' ? `Planner: Google Gemini${sugg?.aiBackup ? ' · backup: Groq' : ''}` : sugg?.aiMode === 'groq' ? 'Planner: Groq' : 'Planner: built-in (no API key)'} · Enter to plan</span>
         </div>
 
         <div className="scroll-thin max-h-[46vh] overflow-y-auto border-t border-paper-line bg-paper/60 p-2 dark:border-night-line dark:bg-night/40">

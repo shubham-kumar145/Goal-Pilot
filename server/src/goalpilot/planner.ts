@@ -5,7 +5,7 @@ import { env } from '../config/env';
 import { HttpError } from '../lib/errors';
 import { cacheGet, cacheSet } from '../lib/redis';
 import { registry } from './registry';
-import { geminiPlan } from './ai/gemini';
+import { aiPlan, backupNote, PROVIDER_LABEL } from './ai/llm';
 import { offlinePlan } from './ai/offline';
 import { isRef } from './refs';
 import type { GoalContext, Intent, PlannedStep } from './types';
@@ -67,23 +67,29 @@ export async function buildPlan(goal: string, intent: Intent, ctx: GoalContext, 
     const pre = offlinePlan(goal, intent, ctx);
     if (pre.question) return { steps: [], notes: pre.notes, question: { ...pre.question, field: 'clarify' }, aiMode };
   }
-  if (env.aiMode === 'gemini' && aiMode === 'gemini') {
+  if (env.aiEnabled && (aiMode === 'gemini' || aiMode === 'groq')) {
     const key = 'gp:plan:' + createHash('sha1').update(JSON.stringify({ goal, intent, ctx: { ...ctx, page: undefined } })).digest('hex');
     const cached = await cacheGet(key);
-    if (cached) return { ...JSON.parse(cached), aiMode: 'gemini (cached plan)' };
-    // Ask Gemini; bad output = re-ask once, then fall back to the built-in planner.
+    if (cached) {
+      const c = JSON.parse(cached);
+      return { steps: c.steps, notes: c.notes, aiMode: `${c.provider ?? 'gemini'} (cached plan)` };
+    }
+    // Ask the AI (the one that understood the goal first, then the backup); bad output = re-ask once,
+    // then fall back to the built-in planner.
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const raw = dropRedundantNavigation(await geminiPlan(goal, intent, ctx));
-        const v = validatePlan(raw, maxSteps);
+        const r = await aiPlan(goal, intent, ctx, aiMode);
+        const note = backupNote(r);
+        if (note && !notes.includes(note)) notes.push(note);
+        const v = validatePlan(dropRedundantNavigation(r.value), maxSteps);
         if (v.steps.length && !v.errors.length) {
-          const result = { steps: v.steps, notes };
+          const result = { steps: v.steps, notes, provider: r.provider };
           await cacheSet(key, JSON.stringify(result), 600);
-          return { ...result, aiMode: 'gemini' };
+          return { steps: v.steps, notes, aiMode: r.provider };
         }
-        notes.push(`Gemini plan try ${attempt} was not valid: ${v.errors.join(' | ') || 'empty plan'}`);
+        notes.push(`${PROVIDER_LABEL[r.provider]} plan try ${attempt} was not valid: ${v.errors.join(' | ') || 'empty plan'}`);
       } catch (e) {
-        notes.push(`Gemini error: ${(e as Error).message}`);
+        notes.push(`AI was not available (${(e as Error).message}); used the built-in planner.`);
         break;
       }
     }

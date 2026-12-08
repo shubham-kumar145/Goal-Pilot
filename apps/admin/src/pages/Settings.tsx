@@ -31,7 +31,7 @@ export default function Settings() {
           <h2 className="font-semibold">GoalPilot</h2>
           <div className="flex items-center justify-between"><span className="text-sm"><b>GoalPilot is on</b><br /><span className="text-ink-muted">Turn off to stop all goals.</span></span><Toggle checked={!!s.ai?.enabled} label="GoalPilot on" onChange={(v) => edit && setS({ ...s, ai: { ...s.ai, enabled: v } })} /></div>
           <Field label="Max steps per goal" hint="1 to 15"><Input type="number" min={1} max={15} disabled={!edit} value={s.ai?.maxSteps ?? 15} onChange={(e) => setS({ ...s, ai: { ...s.ai, maxSteps: Number(e.target.value) } })} /></Field>
-          <Field label="AI model" hint="Set GEMINI_API_KEY and GEMINI_MODEL on the server. Without a key, the built-in planner is used."><Input disabled value={s.ai?.model || 'From server .env (gemini-3.5-flash)'} /></Field>
+          <Field label="AI model" hint="Set GEMINI_API_KEY and GEMINI_MODEL on the server. Optional backup: GROQ_API_KEY, used when Gemini is out of quota or down. Without any key, the built-in planner is used."><Input disabled value={s.ai?.model || 'From server .env (gemini-3.5-flash)'} /></Field>
           <div>
             <p className="mb-2 text-sm font-medium">Also ask for approval before</p>
             <p className="mb-2 text-xs text-ink-muted">High-risk actions (refunds, cancel, block, bulk price) always need approval. Add more here.</p>

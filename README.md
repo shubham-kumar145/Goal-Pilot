@@ -228,6 +228,13 @@ GEMINI_MODEL=gemini-3.5-flash
 ```
 The planner sends all 27 actions as function declarations with `functionCallingConfig.mode = ANY` and `allowedFunctionNames` = the registry, so the model **cannot invent steps**. If Gemini is down or returns a bad plan twice, GoalPilot falls back to the built-in planner and says so in the panel.
 
+**Backup AI (Groq, optional).** Gemini's free tier allows only about 20 requests a day (each goal uses 2–3). Add a free Groq key and GoalPilot uses Groq whenever Gemini is out of quota, slow or down:
+```
+GROQ_API_KEY=your-groq-key
+GROQ_MODEL=openai/gpt-oss-120b
+```
+Order: Gemini → Groq → built-in planner. When a provider reports its quota is used up, GoalPilot pauses it until the reset time instead of calling it again, and the panel shows one short line (e.g. "Gemini's free daily limit is used up; it resets in about 21 h. Used Groq instead."). Groq gets the same rules, with the actions sent as a short text catalog (~3K tokens instead of ~7K, to fit Groq's free per-minute limit). Its plan is checked against the Action Registry like Gemini's.
+
 **Product chatbot with Atlas Vector Search (optional):**
 1. With a Gemini key set, run `npm run seed` (it stores an embedding for every product).
 2. In Atlas, create a Vector Search index named `product_embedding` on the `products` collection:
@@ -270,7 +277,7 @@ API tests use the database in `MONGO_URI_TEST` (default `mongodb://127.0.0.1:270
 | Frontend | React 18, Vite, TypeScript, Tailwind CSS, shadcn-style components (hand-written in `apps/shared/ui.tsx`), Redux Toolkit + RTK Query, React Router, Recharts, Socket.io client, Sonner toasts, Lucide icons |
 | Backend | Node 22, Express, TypeScript, Zod, Mongoose, Socket.io, BullMQ, ioredis, PDFKit, bcrypt, JWT |
 | Data | MongoDB (Atlas + Vector Search), Redis (Upstash) |
-| AI | Google Gemini 2.x Flash (function calling + JSON mode), Gemini embeddings; built-in rule-based planner as fallback |
+| AI | Google Gemini 3.5 Flash (function calling + JSON mode), Gemini embeddings; Groq (`gpt-oss-120b`) as backup AI; built-in rule-based planner as last fallback |
 | Quality | Vitest + Supertest, Playwright, ESLint, GitHub Actions, Docker Compose |
 
 ---

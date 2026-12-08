@@ -3,7 +3,7 @@ import { env } from '../config/env';
 import { Product } from '../models/Product';
 import { Order } from '../models/Shop';
 import { searchCustomers } from '../modules/customers.service';
-import { geminiIntent } from './ai/gemini';
+import { aiIntent, backupNote } from './ai/llm';
 import { offlineIntent } from './ai/offline';
 import type { GoalContext, Intent } from './types';
 
@@ -22,14 +22,18 @@ export async function understand(goal: string, ctx: GoalContext): Promise<{ inte
   const notes: string[] = [];
   let intent: Intent;
   let aiMode: string = env.aiMode;
-  if (env.aiMode === 'gemini') {
+  if (env.aiEnabled) {
+    // Gemini first, then the Groq backup; if both fail, the built-in planner
     try {
-      intent = await geminiIntent(goal, ctx);
-      if (!intent?.intent || !intent.entities) throw new Error('bad intent JSON');
+      const r = await aiIntent(goal, ctx);
+      intent = r.value;
+      aiMode = r.provider;
+      const note = backupNote(r);
+      if (note) notes.push(note);
     } catch (e) {
       intent = offlineIntent(goal, ctx, { brands });
       aiMode = 'offline-fallback';
-      notes.push(`Gemini was not available (${(e as Error).message}); used the built-in planner.`);
+      notes.push(`AI was not available (${(e as Error).message}); used the built-in planner.`);
     }
   } else {
     intent = offlineIntent(goal, ctx, { brands });

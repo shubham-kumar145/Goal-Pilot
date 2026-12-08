@@ -1,9 +1,13 @@
 // Gemini embeddings for the product chatbot (used with MongoDB Atlas Vector Search).
 import { GoogleGenAI } from '@google/genai';
 import { env } from '../config/env';
+import { assertGeminiOpen } from '../lib/geminiGate';
 import { Product } from '../models/Product';
 
-const ai = () => new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+const ai = () => {
+  assertGeminiOpen();
+  return new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+};
 
 export const productText = (p: any) =>
   `${p.name}. Brand ${p.brand}. Category ${p.category}. Price ₹${p.price}. ${p.description ?? ''} Specs: ${Object.entries(p.specs ?? {}).map(([k, v]) => `${k} ${v}`).join(', ')}`;
