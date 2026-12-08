@@ -59,7 +59,7 @@
 
 ## 🌐 Live links
 
-| What | Link |
+| What | Link | 
 | --- | --- |
 | 🛒 **Live store** (customers) | https://goalpilot-store.vercel.app |
 | 🧭 **Admin + GoalPilot** (staff, press `Ctrl+K`) | https://goal-pilot-admin.vercel.app |
