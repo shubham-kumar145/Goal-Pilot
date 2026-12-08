@@ -1,0 +1,17 @@
+# Render blueprint for the API (free plan). Set the secret values in the Render dashboard.
+services:
+  - type: web
+    name: goalpilot-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --workspace server --include-workspace-root=false && npm run build -w server
+    startCommand: npm run start -w server
+    healthCheckPath: /api/v1/health
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: MONGO_URI, sync: false }
+      - { key: REDIS_URL, sync: false }
+      - { key: GEMINI_API_KEY, sync: false }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: SOCKET_SECRET, generateValue: true }
+      - { key: CLIENT_ORIGINS, sync: false }

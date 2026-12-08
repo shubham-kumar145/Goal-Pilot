@@ -1,0 +1,34 @@
+# Local run with everything in Docker:
+#   docker compose up -d --build
+#   docker compose run --rm server node dist/seed/seed.js     (first time: demo data)
+# Store: http://localhost:5173   Admin: http://localhost:5174   API: http://localhost:4000/api/v1/health
+# Only want the databases (and run the apps with npm run dev)?  docker compose up -d mongo redis
+services:
+  mongo:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes: [mongo-data:/data/db]
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+  server:
+    build: { context: ., dockerfile: server/Dockerfile }
+    environment:
+      MONGO_URI: mongodb://mongo:27017/goalpilot
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      SOCKET_SECRET: ${SOCKET_SECRET:-change-me-too}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CLIENT_ORIGINS: http://localhost:5173,http://localhost:5174
+    ports: ["4000:4000"]
+    depends_on: [mongo, redis]
+  store:
+    build: { context: ., dockerfile: apps/Dockerfile, args: { APP: store } }
+    ports: ["5173:80"]
+    depends_on: [server]
+  admin:
+    build: { context: ., dockerfile: apps/Dockerfile, args: { APP: admin } }
+    ports: ["5174:80"]
+    depends_on: [server]
+volumes:
+  mongo-data:
